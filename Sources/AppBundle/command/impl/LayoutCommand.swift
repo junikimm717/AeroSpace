@@ -51,6 +51,24 @@ struct LayoutCommand: Command {
                     return .succ(io.err(msg))
             }
         }
+        let result = await apply(targetDescription, node, target, io)
+        if result == .succ {
+            let window = args.root ? nil : target.windowOrNil
+            broadcastEvent(.layoutChanged(
+                windowId: window?.windowId,
+                workspace: target.workspace.name,
+                layout: currentLayoutString(window: window, workspace: target.workspace),
+            ))
+        }
+        return result
+    }
+
+    @MainActor private func apply(
+        _ targetDescription: LayoutCmdArgs.LayoutDescription,
+        _ node: ConventionalWindowParentCases,
+        _ target: LiveFocus,
+        _ io: CmdIo,
+    ) async -> BinaryExitCode {
         if config.tilingInsertionMode == .bsp, node.tilingContainerOrNil != nil {
             // In 'bsp' an accordion is the whole workspace's monocle, like bspwm's `desktop -l monocle`.
             // Stacking a single two-window container instead would be of little use
@@ -110,6 +128,14 @@ struct LayoutCommand: Command {
 }
 
 @MainActor var global_layoutForNextDetectedWindow: LayoutCmdArgs.LayoutDescription? = nil
+
+/// Layout reported by the 'layout-changed' event. Same names as `%{window-layout}`, except that a 'bsp' monocle
+/// workspace reports 'accordion', because that's what `layout accordion` means in 'bsp'
+@MainActor func currentLayoutString(window: Window?, workspace: Workspace) -> String {
+    if window?.parent is FloatingWindowsContainer { return LayoutCmdArgs.LayoutDescription.floating.rawValue }
+    if config.tilingInsertionMode == .bsp && workspace.isMonocle { return LayoutCmdArgs.LayoutDescription.accordion.rawValue }
+    return toLayoutString(tc: window?.parent as? TilingContainer ?? workspace.rootTilingContainer)
+}
 
 @MainActor private func changeTilingLayout(
     _ io: CmdIo,

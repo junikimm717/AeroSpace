@@ -303,6 +303,24 @@ final class BspInsertionTest: XCTestCase {
         assertEquals(workspace.isMonocle, false)
     }
 
+    func testLayoutChangedEventReportsMonocleAndFloating() async {
+        let workspace = Workspace.get(byName: name).apply {
+            $0.rootTilingContainer.apply {
+                TestWindow.new(id: 1, parent: $0)
+                assertEquals(TestWindow.new(id: 2, parent: $0).focusWindow(), true)
+            }
+        }
+        let window = focus.windowOrNil.orDie()
+        assertEquals(currentLayoutString(window: window, workspace: workspace), "h_tiles")
+
+        await parseCommand("layout accordion").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        assertEquals(currentLayoutString(window: window, workspace: workspace), "accordion")
+        await parseCommand("layout tiles").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        assertEquals(currentLayoutString(window: window, workspace: workspace), "h_tiles")
+        await parseCommand("layout floating").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        assertEquals(currentLayoutString(window: window, workspace: workspace), "floating")
+    }
+
     func testDirectionalFocusCyclesThroughEveryWindowInMonocle() async {
         // h_tiles[w1, v_tiles[w2, w3]]: walking the tree, 'focus right' would bounce between w1 and w2 forever
         let workspace = Workspace.get(byName: name).apply {

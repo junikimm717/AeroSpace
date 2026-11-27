@@ -85,6 +85,9 @@ final class ClientServerTest: XCTestCase {
 
             (.bindingTriggered(mode: "main", binding: "alt-h"),
              #"{"_event":"binding-triggered","binding":"alt-h","mode":"main"}"#),
+
+            (.layoutChanged(windowId: 42, workspace: "1", layout: "accordion"),
+             #"{"_event":"layout-changed","layout":"accordion","windowId":42,"workspace":"1"}"#),
         ]
         for (event, expectedJson) in testData {
             let data = try! encoder.encode(event)
@@ -101,6 +104,7 @@ final class ClientServerTest: XCTestCase {
             (#"{"_event":"mode-changed","mode":"resize"}"#, .modeChanged),
             (#"{"_event":"window-detected","windowId":456}"#, .windowDetected),
             (#"{"_event":"binding-triggered","mode":"main","binding":"alt-h"}"#, .bindingTriggered),
+            (#"{"_event":"layout-changed","workspace":"1","layout":"floating"}"#, .layoutChanged),
         ]
         for (json, expectedEventType) in testData {
             let data = json.data(using: .utf8)!

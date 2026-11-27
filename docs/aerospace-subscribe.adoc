@@ -50,6 +50,11 @@ window-detected:: Fired when a new window is detected. Includes `windowId`, `wor
 
 binding-triggered:: Fired when a keyboard binding is triggered. Includes `binding`, `mode`.
 
+layout-changed:: Fired when the `layout` command changes a layout, for example tiles to accordion, or tiling to floating.
+Includes `windowId` (absent for a workspace without windows or with `--root`), `workspace`, `layout`.
+`layout` uses the same names as `%{window-layout}` (`h_tiles`, `v_accordion`, `floating`, ...).
+With `tiling-insertion-mode = 'bsp'`, a monocle workspace reports `accordion`.
+
 // =========================================================== Output Format
 include::util/conditional-output-format-header.adoc[]
 
