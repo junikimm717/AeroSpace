@@ -69,12 +69,17 @@ struct LayoutCommand: Command {
         _ target: LiveFocus,
         _ io: CmdIo,
     ) async -> BinaryExitCode {
-        if config.tilingInsertionMode == .bsp, node.tilingContainerOrNil != nil {
+        if config.tilingInsertionMode == .bsp, let container = node.tilingContainerOrNil {
             // In 'bsp' an accordion is the whole workspace's monocle, like bspwm's `desktop -l monocle`.
             // Stacking a single two-window container instead would be of little use
             switch targetDescription {
                 case .accordion, .h_accordion, .v_accordion:
                     target.workspace.isMonocle = true
+                    target.workspace.monocleOrientation = switch targetDescription {
+                        case .h_accordion: .h
+                        case .v_accordion: .v
+                        default: container.orientation
+                    }
                     return .succ
                 case .tiles:
                     target.workspace.isMonocle = false
@@ -130,10 +135,15 @@ struct LayoutCommand: Command {
 @MainActor var global_layoutForNextDetectedWindow: LayoutCmdArgs.LayoutDescription? = nil
 
 /// Layout reported by the 'layout-changed' event. Same names as `%{window-layout}`, except that a 'bsp' monocle
-/// workspace reports 'accordion', because that's what `layout accordion` means in 'bsp'
+/// workspace reports 'h_accordion'/'v_accordion', because that's what `layout accordion` means in 'bsp'
 @MainActor func currentLayoutString(window: Window?, workspace: Workspace) -> String {
     if window?.parent is FloatingWindowsContainer { return LayoutCmdArgs.LayoutDescription.floating.rawValue }
-    if config.tilingInsertionMode == .bsp && workspace.isMonocle { return LayoutCmdArgs.LayoutDescription.accordion.rawValue }
+    if config.tilingInsertionMode == .bsp && workspace.isMonocle {
+        return switch workspace.monocleOrientation {
+            case .h: LayoutCmdArgs.LayoutDescription.h_accordion.rawValue
+            case .v: LayoutCmdArgs.LayoutDescription.v_accordion.rawValue
+        }
+    }
     return toLayoutString(tc: window?.parent as? TilingContainer ?? workspace.rootTilingContainer)
 }
 
@@ -161,7 +171,9 @@ extension ConventionalWindowParentCases {
     fileprivate func bspMonocleMatchesDescription(_ layout: LayoutCmdArgs.LayoutDescription, _ workspace: Workspace) -> Bool? {
         guard config.tilingInsertionMode == .bsp, let container = tilingContainerOrNil else { return nil }
         return switch layout {
-            case .accordion, .h_accordion, .v_accordion: workspace.isMonocle
+            case .accordion:   workspace.isMonocle
+            case .h_accordion: workspace.isMonocle && workspace.monocleOrientation == .h
+            case .v_accordion: workspace.isMonocle && workspace.monocleOrientation == .v
             case .tiles:   !workspace.isMonocle
             case .h_tiles: !workspace.isMonocle && container.orientation == .h
             case .v_tiles: !workspace.isMonocle && container.orientation == .v

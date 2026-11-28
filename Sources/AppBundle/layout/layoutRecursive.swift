@@ -1,4 +1,5 @@
 import AppKit
+import Common
 
 extension Workspace {
     @MainActor
@@ -21,12 +22,19 @@ extension TreeNode {
                 lastAppliedLayoutPhysicalRect = physicalRect
                 lastAppliedLayoutVirtualRect = virtual
                 if workspace.isMonocle && config.tilingInsertionMode == .bsp {
-                    for window in workspace.rootTilingContainer.allLeafWindowsRecursive {
+                    // One accordion over every tiling window of the workspace. With 'accordion-padding = 0' all of
+                    // them cover the whole workspace, like bspwm's monocle
+                    let root = workspace.rootTilingContainer
+                    let windows = root.allLeafWindowsRecursive
+                    let mruIndex = root.mostRecentWindowRecursive.flatMap { windows.firstIndex(of: $0) } ?? 0
+                    try await layoutAccordionChildren(
+                        windows, mruIndex: mruIndex, orientation: workspace.monocleOrientation,
+                        point, width: width, height: height,
                         // Keep the virtual rect from the last tiled pass: 'longest-side' measures it to pick
                         // the split axis for windows opened while in monocle
-                        let windowVirtual = window.lastAppliedLayoutVirtualRect ?? virtual
-                        try await window.layoutRecursive(point, width: width, height: height, virtual: windowVirtual, context)
-                    }
+                        virtual: { $0.lastAppliedLayoutVirtualRect ?? virtual },
+                        context,
+                    )
                 } else {
                     try await workspace.rootTilingContainer.layoutRecursive(point, width: width, height: height, virtual: virtual, context)
                 }
@@ -152,34 +160,52 @@ extension TilingContainer {
     @MainActor
     fileprivate func layoutAccordion(_ point: CGPoint, width: CGFloat, height: CGFloat, virtual: Rect, _ context: LayoutContext) async throws {
         guard let mruIndex: Int = mostRecentChild?.ownIndex else { return }
-        for (index, child) in children.enumerated() {
-            let padding = CGFloat(config.accordionPadding)
-            let (lPadding, rPadding): (CGFloat, CGFloat) = switch index {
-                case 0 where children.count == 1: (0, 0)
-                case 0:                           (0, padding)
-                case children.indices.last:       (padding, 0)
-                case mruIndex - 1:                (0, 2 * padding)
-                case mruIndex + 1:                (2 * padding, 0)
-                default:                          (padding, padding)
-            }
-            switch orientation {
-                case .h:
-                    try await child.layoutRecursive(
-                        point + CGPoint(x: lPadding, y: 0),
-                        width: width - rPadding - lPadding,
-                        height: height,
-                        virtual: virtual,
-                        context,
-                    )
-                case .v:
-                    try await child.layoutRecursive(
-                        point + CGPoint(x: 0, y: lPadding),
-                        width: width,
-                        height: height - lPadding - rPadding,
-                        virtual: virtual,
-                        context,
-                    )
-            }
+        try await layoutAccordionChildren(
+            children, mruIndex: mruIndex, orientation: orientation,
+            point, width: width, height: height, virtual: { _ in virtual }, context,
+        )
+    }
+}
+
+/// Shared by accordion containers and the 'bsp' monocle, which lays out a whole workspace's windows as one accordion
+@MainActor
+private func layoutAccordionChildren(
+    _ children: [TreeNode],
+    mruIndex: Int,
+    orientation: Orientation,
+    _ point: CGPoint,
+    width: CGFloat,
+    height: CGFloat,
+    virtual: (TreeNode) -> Rect,
+    _ context: LayoutContext,
+) async throws {
+    for (index, child) in children.enumerated() {
+        let padding = CGFloat(config.accordionPadding)
+        let (lPadding, rPadding): (CGFloat, CGFloat) = switch index {
+            case 0 where children.count == 1: (0, 0)
+            case 0:                           (0, padding)
+            case children.indices.last:       (padding, 0)
+            case mruIndex - 1:                (0, 2 * padding)
+            case mruIndex + 1:                (2 * padding, 0)
+            default:                          (padding, padding)
+        }
+        switch orientation {
+            case .h:
+                try await child.layoutRecursive(
+                    point + CGPoint(x: lPadding, y: 0),
+                    width: width - rPadding - lPadding,
+                    height: height,
+                    virtual: virtual(child),
+                    context,
+                )
+            case .v:
+                try await child.layoutRecursive(
+                    point + CGPoint(x: 0, y: lPadding),
+                    width: width,
+                    height: height - lPadding - rPadding,
+                    virtual: virtual(child),
+                    context,
+                )
         }
     }
 }

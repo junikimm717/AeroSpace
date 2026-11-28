@@ -36,9 +36,11 @@ final class Workspace: TreeNode, NonLeafTreeNodeObject, Hashable, Comparable {
     /// `assignedMonitorPoint` must be interpreted only when the workspace is invisible
     fileprivate var assignedMonitorPoint: CGPoint? = nil
     /// bspwm's monocle layout. Only honoured when `tiling-insertion-mode = 'bsp'`: every tiling window is
-    /// laid out over the whole workspace, while the tree underneath stays untouched so that leaving monocle
-    /// restores the exact tiling.
+    /// laid out over the whole workspace, as one accordion, while the tree underneath stays untouched so that
+    /// leaving monocle restores the exact tiling.
     var isMonocle: Bool = false
+    /// Direction in which `accordion-padding` lets the neighbours of the focused window peek out in monocle
+    var monocleOrientation: Orientation = .h
 
     @MainActor
     private init(_ name: String) {

@@ -471,6 +471,10 @@ every window gets the same area. It is the analog of bspwm's `balance`.
 
 `layout accordion` (and `h_accordion`/`v_accordion`) turns on a monocle for the *whole workspace*, like
 bspwm's `desktop -l monocle`: every tiling window covers the workspace, and the tree is kept as is.
+The monocle is laid out as one accordion over all the workspace's windows, so `accordion-padding` lets the
+neighbours of the focused window peek out, horizontally for `h_accordion` and vertically for `v_accordion`
+(plain `accordion` keeps the focused window's container orientation). Set `accordion-padding = 0` for bspwm's
+exact monocle, where every window covers the whole workspace.
 `layout tiles` (or `h_tiles`/`v_tiles`) turns it off and restores the exact tiling, so
 `layout tiles accordion` toggles it. While the monocle is on, `focus left|up` and `focus right|down` cycle
 through every window of the workspace (like bspwm's `node -f prev.local|next.local`), because all the

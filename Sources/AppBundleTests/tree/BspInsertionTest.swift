@@ -303,6 +303,50 @@ final class BspInsertionTest: XCTestCase {
         assertEquals(workspace.isMonocle, false)
     }
 
+    func testMonocleHonoursAccordionPadding() async throws {
+        // h_tiles[w1, v_tiles[w2, w3]] with w2 focused: in monocle it's one accordion over [w1, w2, w3]
+        let workspace = Workspace.get(byName: name).apply {
+            $0.rootTilingContainer.apply {
+                TestWindow.new(id: 1, parent: $0)
+                TilingContainer.newVTiles(parent: $0, adaptiveWeight: 1).apply {
+                    TestWindow.new(id: 2, parent: $0)
+                    TestWindow.new(id: 3, parent: $0)
+                }
+            }
+        }
+        let windows = workspace.rootTilingContainer.allLeafWindowsRecursive
+        assertEquals(windows[1].focusWindow(), true)
+
+        config.accordionPadding = 0 // A plain bspwm monocle: everything covers the whole workspace
+        await parseCommand("layout h_accordion").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        try await workspace.layoutWorkspace()
+        let full = workspace.lastAppliedLayoutPhysicalRect.orDie()
+        for window in windows {
+            assertEquals(window.lastAppliedLayoutPhysicalRect?.topLeftX, full.topLeftX)
+            assertEquals(window.lastAppliedLayoutPhysicalRect?.width, full.width)
+        }
+
+        config.accordionPadding = 30 // Same offsets as an accordion container: w1 and w3 peek out on w2's sides
+        try await workspace.layoutWorkspace()
+        let (r1, r2, r3) = (
+            windows[0].lastAppliedLayoutPhysicalRect.orDie(),
+            windows[1].lastAppliedLayoutPhysicalRect.orDie(),
+            windows[2].lastAppliedLayoutPhysicalRect.orDie(),
+        )
+        assertEquals(r1.topLeftX, full.topLeftX)
+        assertEquals(r1.width, full.width - 30)
+        assertEquals(r2.topLeftX, full.topLeftX + 30)
+        assertEquals(r2.width, full.width - 60)
+        assertEquals(r3.topLeftX, full.topLeftX + 30)
+        assertEquals(r3.width, full.width - 30)
+        assertEquals(r2.height, full.height)
+
+        await parseCommand("layout v_accordion").cmdOrDie.run(.defaultEnv, .emptyStdin) // Peek vertically instead
+        try await workspace.layoutWorkspace()
+        assertEquals(windows[1].lastAppliedLayoutPhysicalRect?.topLeftY, full.topLeftY + 30)
+        assertEquals(windows[1].lastAppliedLayoutPhysicalRect?.width, full.width)
+    }
+
     func testLayoutChangedEventReportsMonocleAndFloating() async {
         let workspace = Workspace.get(byName: name).apply {
             $0.rootTilingContainer.apply {
@@ -314,7 +358,9 @@ final class BspInsertionTest: XCTestCase {
         assertEquals(currentLayoutString(window: window, workspace: workspace), "h_tiles")
 
         await parseCommand("layout accordion").cmdOrDie.run(.defaultEnv, .emptyStdin)
-        assertEquals(currentLayoutString(window: window, workspace: workspace), "accordion")
+        assertEquals(currentLayoutString(window: window, workspace: workspace), "h_accordion") // Keeps h_tiles' orientation
+        await parseCommand("layout v_accordion").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        assertEquals(currentLayoutString(window: window, workspace: workspace), "v_accordion")
         await parseCommand("layout tiles").cmdOrDie.run(.defaultEnv, .emptyStdin)
         assertEquals(currentLayoutString(window: window, workspace: workspace), "h_tiles")
         await parseCommand("layout floating").cmdOrDie.run(.defaultEnv, .emptyStdin)
