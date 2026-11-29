@@ -25,13 +25,18 @@ extension TreeNode {
                     // One accordion over every tiling window of the workspace. With 'accordion-padding = 0' all of
                     // them cover the whole workspace, like bspwm's monocle
                     let root = workspace.rootTilingContainer
+                    // First stamp the virtual rects that tiling would give, without moving any window:
+                    // 'longest-side' measures them to pick the split axis for windows opened while in monocle.
+                    // Rects from the last real tiled pass go stale as soon as a window closes or moves
+                    var virtualOnly = context
+                    virtualOnly.virtualOnly = true
+                    try await root.layoutRecursive(point, width: width, height: height, virtual: virtual, virtualOnly)
+
                     let windows = root.allLeafWindowsRecursive
                     let mruIndex = root.mostRecentWindowRecursive.flatMap { windows.firstIndex(of: $0) } ?? 0
                     try await layoutAccordionChildren(
                         windows, mruIndex: mruIndex, orientation: workspace.monocleOrientation,
                         point, width: width, height: height,
-                        // Keep the virtual rect from the last tiled pass: 'longest-side' measures it to pick
-                        // the split axis for windows opened while in monocle
                         virtual: { $0.lastAppliedLayoutVirtualRect ?? virtual },
                         context,
                     )
@@ -46,6 +51,10 @@ extension TreeNode {
                     try await window.layoutFloatingWindow(context)
                 }
             case .window(let window):
+                if context.virtualOnly {
+                    lastAppliedLayoutVirtualRect = virtual
+                    return
+                }
                 if window.windowId != currentlyManipulatedWithMouseWindowId {
                     lastAppliedLayoutVirtualRect = virtual
                     if window.isFullscreen && window == context.workspace.rootTilingContainer.mostRecentWindowRecursive {
@@ -76,6 +85,8 @@ extension TreeNode {
 private struct LayoutContext {
     let workspace: Workspace
     let resolvedGaps: ResolvedGaps
+    /// Only stamp `lastAppliedLayoutVirtualRect` on windows, don't move them. See the 'bsp' monocle
+    var virtualOnly = false
 
     @MainActor
     init(_ workspace: Workspace) {

@@ -367,6 +367,28 @@ final class BspInsertionTest: XCTestCase {
         assertEquals(currentLayoutString(window: window, workspace: workspace), "floating")
     }
 
+    func testWindowOpenedInMonocleSplitsByTheTiledGeometry() async throws {
+        // h_tiles[w1, w2]: w1 is tall (left half). In monocle, w2 closes, so w1 alone would now cover the whole,
+        // wide, workspace. A window opened next must split it horizontally, not by w1's stale tall rect
+        let workspace = Workspace.get(byName: name)
+        let w1 = insertWindow(1, into: workspace)
+        try await workspace.layoutWorkspace()
+        let w2 = insertWindow(2, into: workspace)
+        try await workspace.layoutWorkspace()
+        assertEquals(workspace.rootTilingContainer.layoutDescription, .h_tiles([.window(1), .window(2)]))
+        assertEquals(w1.focusWindow(), true)
+
+        await parseCommand("layout v_accordion").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        try await workspace.layoutWorkspace()
+        w2.unbindFromParent()
+        workspace.normalizeContainers()
+        try await workspace.layoutWorkspace()
+        insertWindow(3, into: workspace)
+        workspace.normalizeContainers()
+        await parseCommand("layout tiles").cmdOrDie.run(.defaultEnv, .emptyStdin)
+        assertEquals(workspace.rootTilingContainer.layoutDescription, .h_tiles([.window(1), .window(3)]))
+    }
+
     func testDirectionalFocusCyclesThroughEveryWindowInMonocle() async {
         // h_tiles[w1, v_tiles[w2, w3]]: walking the tree, 'focus right' would bounce between w1 and w2 forever
         let workspace = Workspace.get(byName: name).apply {
